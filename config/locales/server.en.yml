@@ -1,0 +1,10 @@
+en:
+  site_settings:
+    email_flows_enabled: "Enable email drip flow campaigns"
+    email_flows_poller_every_minutes: "How often (minutes) the poller checks for emails to send"
+    email_flows_claim_rows_per_run: "Max queue rows claimed per poller run"
+    email_flows_batch_chunk_size: "Queue rows per send-batch job"
+    email_flows_target_per_minute: "Target emails to send per minute (rate limit)"
+    email_flows_processing_stale_minutes: "Minutes before a 'processing' row is considered stuck and re-queued"
+    email_flows_max_attempts: "Max send attempts before marking a queue row as failed"
+    email_flows_from_address: "Override From address for flow emails (leave blank to use notification_email)"

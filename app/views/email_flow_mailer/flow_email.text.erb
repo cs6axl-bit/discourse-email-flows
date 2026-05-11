@@ -1,0 +1,6 @@
+<%= ActionView::Base.full_sanitizer.sanitize(@body_html) %>
+
+---
+You are receiving this email because you are a member of <%= @site_name %> (<%= @site_url %>).
+
+To stop receiving these emails, visit: <%= @unsubscribe_url %>

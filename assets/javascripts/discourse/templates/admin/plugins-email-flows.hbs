@@ -1,0 +1,378 @@
+<div class="ef-admin-container">
+  <div class="ef-header">
+    <h1>Email Flows</h1>
+    <p class="ef-subtitle">
+      Drip-campaign sequences triggered when users watch a category. Emails are
+      sent in order with configurable delays between steps.
+    </p>
+  </div>
+
+  {{! ── Create Flow ─────────────────────────────────────── }}
+  <div class="ef-section">
+    <div class="ef-section-header">
+      <h2>Create New Flow</h2>
+      <DButton
+        @action={{this.toggleCreateForm}}
+        @label={{if this.showCreateForm "Collapse" "New Flow"}}
+        @icon={{if this.showCreateForm "chevron-up" "plus"}}
+        class="btn-primary btn-small"
+      />
+    </div>
+
+    {{#if this.showCreateForm}}
+    <div class="ef-form">
+      <div class="ef-form-row">
+        <div class="ef-field">
+          <label>Flow Key <span class="ef-required">*</span></label>
+          <Input @value={{this.newFlowKey}} placeholder="e.g. category10_warmup" />
+          <small>Lowercase letters, numbers, underscores only.</small>
+        </div>
+        <div class="ef-field">
+          <label>Display Name <span class="ef-required">*</span></label>
+          <Input @value={{this.newFlowName}} placeholder="Category 10 Warmup" />
+        </div>
+      </div>
+
+      <div class="ef-field">
+        <label>Description</label>
+        <Textarea @value={{this.newFlowDescription}} rows="2" placeholder="Optional internal notes about this flow." />
+      </div>
+
+      <div class="ef-form-row">
+        <div class="ef-field">
+          <label>Trigger Category ID <span class="ef-required">*</span></label>
+          <Input @type="number" @value={{this.newFlowCategoryId}} placeholder="10" />
+          <small>Users who watch this category will be enrolled.</small>
+        </div>
+        <div class="ef-field">
+          <label>Minimum Watch Level</label>
+          <select onchange={{action (mut this.newFlowNotificationLevel) value="target.value"}}>
+            {{#each this.notificationLevels as |lvl|}}
+              <option value={{lvl.id}} selected={{eq this.newFlowNotificationLevel lvl.id}}>
+                {{lvl.label}}
+              </option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+
+      <div class="ef-subsection">
+        <h3>Enrollment Conditions</h3>
+        <p class="ef-hint">Leave blank to apply no restriction.</p>
+
+        <div class="ef-form-row">
+          <div class="ef-field">
+            <label>Max total flow emails already sent to user</label>
+            <Input @type="number" @value={{this.newFlowMaxEmails}} placeholder="e.g. 10" />
+            <small>
+              User will be skipped if they have already received this many emails
+              from <em>any</em> flow (counted from email_flow_logs).
+            </small>
+          </div>
+          <div class="ef-field">
+            <label>Excluded email domains</label>
+            <Input @value={{this.newFlowExcludedDomains}} placeholder="gmail.com, yahoo.com" />
+            <small>Comma-separated. Users with these domains will not be enrolled.</small>
+          </div>
+        </div>
+
+        <div class="ef-field">
+          <label>Custom SQL condition</label>
+          <Textarea @value={{this.newFlowCustomSql}} rows="3"
+            placeholder="AND u.id NOT IN (SELECT user_id FROM suppressed_users)" />
+          <small>
+            Appended to a <code>WHERE</code> clause on the <code>users u</code>
+            table. Must start with <code>AND</code>.
+          </small>
+        </div>
+      </div>
+
+      <div class="ef-form-actions">
+        <DButton
+          @action={{this.createFlow}}
+          @label="Create Flow"
+          @icon="plus"
+          class="btn-primary"
+        />
+        <DButton
+          @action={{this.toggleCreateForm}}
+          @label="Cancel"
+          class="btn-flat"
+        />
+      </div>
+    </div>
+    {{/if}}
+  </div>
+
+  {{! ── Flows List ──────────────────────────────────────── }}
+  <div class="ef-section">
+    <h2>Existing Flows</h2>
+
+    {{#if this.flows.length}}
+    <table class="ef-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Key</th>
+          <th>Name</th>
+          <th>Category ID</th>
+          <th>Steps</th>
+          <th>Enrolled</th>
+          <th>Queue</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each this.flows as |flow|}}
+          <tr class={{if (eq this.selectedFlow.id flow.id) "ef-row-selected"}}>
+            <td>{{flow.id}}</td>
+            <td><code>{{flow.flow_key}}</code></td>
+            <td>{{flow.name}}</td>
+            <td>{{flow.trigger_category_id}}</td>
+            <td>{{flow.steps.length}}</td>
+            <td>
+              <a href="#" {{on "click" (fn this.loadEnrollments flow)}}>
+                {{flow.enrolled_count}}
+              </a>
+            </td>
+            <td>
+              {{#if flow.queue_stats}}
+                <span title="queued">{{or flow.queue_stats.queued 0}}q</span>
+                &nbsp;
+                <span title="sent">{{or flow.queue_stats.sent 0}}s</span>
+                &nbsp;
+                <span title="failed" class={{if flow.queue_stats.failed "ef-badge-error"}}>
+                  {{or flow.queue_stats.failed 0}}f
+                </span>
+              {{/if}}
+            </td>
+            <td>
+              {{#if flow.enabled}}
+                <span class="ef-badge-on">Enabled</span>
+              {{else}}
+                <span class="ef-badge-off">Disabled</span>
+              {{/if}}
+            </td>
+            <td class="ef-actions">
+              {{#if flow.enabled}}
+                <DButton
+                  @action={{fn this.disableFlow flow}}
+                  @label="Disable"
+                  class="btn-small"
+                />
+              {{else}}
+                <DButton
+                  @action={{fn this.enableFlow flow}}
+                  @label="Enable"
+                  class="btn-small btn-primary"
+                />
+              {{/if}}
+              <DButton
+                @action={{fn this.selectFlow flow}}
+                @label={{if (eq this.selectedFlow.id flow.id) "▲ Steps" "▼ Steps"}}
+                class="btn-small"
+              />
+              <DButton
+                @action={{fn this.countEligible flow}}
+                @label="Count Eligible"
+                @icon="users"
+                class="btn-small"
+                title="Count users currently eligible for enrollment"
+              />
+              <DButton
+                @action={{fn this.deleteFlow flow}}
+                @label="Delete"
+                @icon="trash-alt"
+                class="btn-small btn-danger"
+              />
+            </td>
+          </tr>
+
+          {{! ── Inline Steps Panel ──────────────────────── }}
+          {{#if (eq this.selectedFlow.id flow.id)}}
+          <tr class="ef-steps-row">
+            <td colspan="9">
+              <div class="ef-steps-panel">
+                <div class="ef-steps-header">
+                  <h3>Steps — {{flow.flow_key}}</h3>
+                  <DButton
+                    @action={{fn this.openNewStepForm flow}}
+                    @label="Add Step"
+                    @icon="plus"
+                    class="btn-small btn-primary"
+                  />
+                </div>
+
+                {{#if (eq this.stepFlowId flow.id)}}{{/if}}
+
+                {{! Step form }}
+                {{#if this.showStepForm}}
+                <div class="ef-step-form">
+                  <h4>{{if this.editingStep "Edit Step" "New Step"}}</h4>
+                  <div class="ef-form-row">
+                    <div class="ef-field">
+                      <label>Step # <span class="ef-required">*</span></label>
+                      <Input @type="number" @value={{this.stepNumber}} />
+                    </div>
+                    <div class="ef-field">
+                      <label>Delay (hours after previous step)</label>
+                      <Input @type="number" @value={{this.stepDelayHours}} />
+                      <small>0 = send immediately after enrollment / previous step.</small>
+                    </div>
+                    <div class="ef-field">
+                      <label>Enabled</label>
+                      <Input @type="checkbox" @checked={{this.stepEnabled}} />
+                    </div>
+                  </div>
+                  <div class="ef-field">
+                    <label>Subject Line <span class="ef-required">*</span></label>
+                    <Input @value={{this.stepSubject}} placeholder="Your subject here" />
+                  </div>
+                  <div class="ef-field">
+                    <label>Preheader (preview text)</label>
+                    <Input @value={{this.stepPreheader}} placeholder="Short preview shown in inbox..." />
+                  </div>
+                  <div class="ef-field">
+                    <label>Email Body HTML <span class="ef-required">*</span></label>
+                    <Textarea @value={{this.stepBodyHtml}} rows="12"
+                      placeholder="<p>Hi {{user.name}},</p><p>...</p>" class="ef-body-editor" />
+                    <small>
+                      Full HTML. Wrapped automatically with site header + unsubscribe footer.
+                    </small>
+                  </div>
+                  <div class="ef-form-actions">
+                    <DButton
+                      @action={{this.saveStep}}
+                      @label={{if this.editingStep "Update Step" "Add Step"}}
+                      @icon="check"
+                      class="btn-primary"
+                    />
+                    <DButton
+                      @action={{this.cancelStepForm}}
+                      @label="Cancel"
+                      class="btn-flat"
+                    />
+                  </div>
+                </div>
+                {{/if}}
+
+                {{! Steps table }}
+                {{#if flow.steps.length}}
+                <table class="ef-steps-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Delay (h)</th>
+                      <th>Subject</th>
+                      <th>Preheader</th>
+                      <th>Enabled</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {{#each flow.steps as |step|}}
+                    <tr class={{unless step.enabled "ef-row-disabled"}}>
+                      <td>{{step.step_number}}</td>
+                      <td>+{{step.delay_hours}}h</td>
+                      <td>{{step.subject_line}}</td>
+                      <td>{{step.preheader_line}}</td>
+                      <td>{{if step.enabled "✓" "–"}}</td>
+                      <td class="ef-actions">
+                        <DButton
+                          @action={{fn this.openEditStepForm step}}
+                          @label="Edit"
+                          @icon="pencil-alt"
+                          class="btn-small"
+                        />
+                        <DButton
+                          @action={{fn this.testSendStep flow step}}
+                          @label="Test Send"
+                          @icon="envelope"
+                          class="btn-small"
+                          title="Send this step to yourself as a test"
+                        />
+                        <DButton
+                          @action={{fn this.deleteStep flow step}}
+                          @label="Delete"
+                          @icon="trash-alt"
+                          class="btn-small btn-danger"
+                        />
+                      </td>
+                    </tr>
+                    {{/each}}
+                  </tbody>
+                </table>
+                {{else}}
+                  <p class="ef-empty">No steps yet. Add the first step above.</p>
+                {{/if}}
+              </div>
+            </td>
+          </tr>
+          {{/if}}
+        {{/each}}
+      </tbody>
+    </table>
+    {{else}}
+      <p class="ef-empty">No flows created yet. Use the form above to create your first flow.</p>
+    {{/if}}
+  </div>
+
+  {{! ── Enrollments Panel ───────────────────────────────── }}
+  {{#if this.showEnrollments}}
+  <div class="ef-section">
+    <div class="ef-section-header">
+      <h2>Enrollments — {{this.selectedFlow.flow_key}}</h2>
+      <DButton
+        @action={{action (mut this.showEnrollments) false}}
+        @label="Close"
+        @icon="times"
+        class="btn-small btn-flat"
+      />
+    </div>
+
+    {{#if this.enrollments.length}}
+    <p class="ef-hint">
+      Showing {{this.enrollments.length}} of {{this.enrollmentTotal}} enrollments
+      (page {{add this.enrollmentPage 1}}).
+    </p>
+    <table class="ef-table">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Current Step</th>
+          <th>Enrolled At</th>
+          <th>Last Sent At</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each this.enrollments as |en|}}
+        <tr>
+          <td>{{en.username}}</td>
+          <td>{{en.email}}</td>
+          <td>
+            <span class="ef-badge-{{en.status}}">{{en.status}}</span>
+          </td>
+          <td>{{en.current_step_number}}</td>
+          <td>{{en.enrolled_at}}</td>
+          <td>{{en.last_sent_at}}</td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    <div class="ef-pagination">
+      {{#if (gt this.enrollmentPage 0)}}
+        <DButton @action={{this.prevEnrollmentPage}} @label="Previous" class="btn-small" />
+      {{/if}}
+      {{#if (lt (add (mul this.enrollmentPage 50) 50) this.enrollmentTotal)}}
+        <DButton @action={{this.nextEnrollmentPage}} @label="Next" class="btn-small" />
+      {{/if}}
+    </div>
+    {{else}}
+      <p class="ef-empty">No enrollments found for this flow.</p>
+    {{/if}}
+  </div>
+  {{/if}}
+</div>

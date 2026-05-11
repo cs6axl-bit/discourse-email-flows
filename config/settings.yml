@@ -1,0 +1,44 @@
+email_flows:
+  email_flows_enabled:
+    default: false
+    client: false
+
+  email_flows_poller_every_minutes:
+    default: 5
+    min: 1
+    max: 60
+    client: false
+
+  email_flows_claim_rows_per_run:
+    default: 500
+    min: 1
+    max: 10000
+    client: false
+
+  email_flows_batch_chunk_size:
+    default: 50
+    min: 1
+    max: 500
+    client: false
+
+  email_flows_target_per_minute:
+    default: 60
+    min: 1
+    max: 2000
+    client: false
+
+  email_flows_processing_stale_minutes:
+    default: 30
+    min: 5
+    max: 1440
+    client: false
+
+  email_flows_max_attempts:
+    default: 3
+    min: 1
+    max: 10
+    client: false
+
+  email_flows_from_address:
+    default: ""
+    client: false
